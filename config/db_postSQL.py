@@ -23,14 +23,17 @@ def close_db(conn):
         print("Database connection closed.")
 
 
-def execute_query(conn, query):
+def execute_query(conn, query, params=None):
     try:
         cursor = conn.cursor()
-        cursor.execute(query)
+        cursor.execute(query, params)
         conn.commit()
-        return cursor.fetchall()
+        if cursor.description:  # only if SELECT/RETURNING
+            return cursor.fetchone()
+        return None
     except (Exception, psycopg2.DatabaseError) as error:
-        print(f"Error executing query: {error}")
+        conn.rollback()
+        print(f"Error: {error}")
         return None
 
 
@@ -39,23 +42,19 @@ if __name__ == "__main__":
     if conn:
         cursor = conn.cursor()
         cursor.execute("""
-CREATE TABLE IF NOT EXISTS users(
-                       id SERIAL PRIMARY KEY,
-                       username VARCHAR NOT NULL,
-                       email VARCHAR NOT NULL,
-                       password VARCHAR NOT NULL
-                       );
+ALTER TABLE users
+ADD COLUMN IF NOT EXISTS username TEXT,
+ADD COLUMN IF NOT EXISTS name TEXT,
+ADD COLUMN IF NOT EXISTS email TEXT,
+ADD COLUMN IF NOT EXISTS password TEXT,
+ADD COLUMN IF NOT EXISTS age INTEGER,
+ADD COLUMN IF NOT EXISTS phone_number TEXT,
+ADD COLUMN IF NOT EXISTS profile_picture TEXT,
+ADD COLUMN IF NOT EXISTS role TEXT,
+ADD COLUMN IF NOT EXISTS bio TEXT,
+ADD COLUMN IF NOT EXISTS images TEXT[],
+ADD COLUMN IF NOT EXISTS created_at TEXT,
+ADD COLUMN IF NOT EXISTS updated_at TEXT;
 """)
-        cursor.execute("""INSERT INTO users (username, email, password) VALUES
-('john_doe', 'john@example', 'password123'),
-('jane_smith', 'jane@example', 'password456'),
-('bob_jones', 'bob@example', 'password789');""")
-        cursor.execute("SELECT * FROM users")
-        rows = cursor.fetchall()
-        for row in rows:
-            print(row)
-        # conn.commit()
-        cursor.close()
-        conn.close()
-    else:
-        print("Database connection failed.")
+        conn.commit()
+        close_db(conn)
