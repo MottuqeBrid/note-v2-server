@@ -1,4 +1,11 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator, HttpUrl
+from pydantic import (
+    BaseModel,
+    EmailStr,
+    Field,
+    field_validator,
+    HttpUrl,
+    computed_field,
+)
 from typing import List, Dict, Optional, Annotated
 import datetime
 from config.password import hash_password
@@ -6,54 +13,44 @@ from config.password import hash_password
 
 class User(BaseModel):
     id: int
-    username: str = Field(min_length=3, max_length=30, description="Unique username")
-    name: Annotated[
-        str,
-        Field(
-            title="User's full name",
-            description="The full name of the user, including first and last name",
-            examples=["John Doe"],
-        ),
-    ]
-    email: Annotated[
-        EmailStr,
+    username: str = Field(min_length=3, max_length=30, description="Unique username", examples=["johndoe"])
+    name: str = Field(
+        title="User's full name",
+        description="The full name of the user, including first and last name",
+        examples=["John Doe"],
+    )
+    email: EmailStr = (
         Field(
             title="User's email address",
             description="The email address of the user, must be a valid email format",
             examples=["john@example.com"],
         ),
-    ]
+    )
     password: str
-    age: Annotated[
-        Optional[int],
-        Field(ge=0, description="User's age must be a non-negative integer"),
-    ]
-    phone_number: Annotated[
-        Optional[str],
+    age: Optional[int] = Field(
+        ge=0, description="User's age must be a non-negative integer"
+    )
+    phone_number: Optional[str] = Field(
+        title="User's phone number",
+        description="The phone number of the user, must be a valid format",
+        examples=["+1234567890"],
+    )
+    profile_picture: Optional[HttpUrl] = (
         Field(
-            title="User's phone number",
-            description="The phone number of the user, must be a valid format",
-            examples=["+1234567890"],
-        ),
-    ]
-    profile_picture: Annotated[
-        Optional[HttpUrl],
-        Field(
+            None,
             title="User's profile picture URL",
             description="A URL pointing to the user's profile picture",
             examples=["https://example.com/profile.jpg"],
         ),
-    ]
-    role: Annotated[
-        Optional[str],
-        Field(
-            title="User's role",
-            description="The role of the user in the system, e.g., 'admin', 'user', 'moderator'",
-            examples=["admin", "user", "moderator"],
-        ),
-    ]
-    bio: Annotated[
-        Optional[str],
+    )
+
+    role: Optional[str] = Field(
+        title="User's role",
+        description="The role of the user in the system, e.g., 'admin', 'user', 'moderator'",
+        default="user",
+        examples=["admin", "user", "moderator"],
+    )
+    bio: Optional[str] = (
         Field(
             title="User's biography",
             description="A brief description of the user's background and interests",
@@ -61,25 +58,26 @@ class User(BaseModel):
                 "Software engineer with a passion for creating innovative solutions."
             ],
         ),
-    ]
-    image: Annotated[
-        Optional[HttpUrl],
+    )
+    images: Optional[List[HttpUrl]] = (
         Field(
             title="User's image URL",
             description="A URL pointing to the user's image",
             examples=["https://example.com/image.jpg"],
         ),
-    ]
-
-    created_at: str = Field(
-        default_factory=lambda: datetime.datetime.now().isoformat(),
-        description="Timestamp when the user was created",
     )
 
-    updated_at: str = Field(
-        default_factory=lambda: datetime.datetime.now().isoformat(),
-        description="Timestamp of last update",
-    )
+    @computed_field
+    @property
+    def created_at(self) -> str:
+        return datetime.datetime.now().isoformat()
+
+    @computed_field
+    @property
+    def updated_at(self) -> str:
+        if self.created_at:
+            return self.created_at
+        return datetime.datetime.now().isoformat()
 
     @field_validator("password", mode="before")
     def _hash_password(cls, v):

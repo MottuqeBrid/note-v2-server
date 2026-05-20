@@ -1,5 +1,6 @@
 # routers/user.py
 from fastapi import APIRouter
+from models.user_model import User
 
 router = APIRouter()
 
@@ -10,5 +11,5 @@ def get_users():
 
 
 @router.post("/users")
-def create_user(user_data: dict):
+def create_user(user_data: User):
     return {"message": "User created", "user": user_data}
