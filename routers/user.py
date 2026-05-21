@@ -5,15 +5,55 @@ from models.user_model import User, LoginData
 from config.db_postSQL import connect_db, close_db, execute_query
 from config.jwt import create_token, verify_token
 from config.password import hash_password, verify_password
+from lib.checRole import checkRoleByUserId
 
 router = APIRouter()
 
 
+# Get all users (admin only)
 @router.get("/users")
-def get_users():
-    return {"message": "List of users"}
+def get_users(request: Request):
+    token = (
+        request.headers.get("Authorization").replace("Bearer ", "")
+        if request.headers.get("Authorization")
+        else None
+    )
+    print("Token from header:", token)  # Debugging line
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
+        )
+
+    decoded_payload = verify_token(token)
+    user_id = decoded_payload["user_id"]
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+
+    query = "SELECT id, role FROM users WHERE id = %(id)s;"
+    conn = connect_db()
+    try:
+        result = execute_query(conn, query, {"id": user_id})
+        if result:
+            if result["role"] == "admin":
+                users_query = "SELECT * FROM users;"
+                users = execute_query(conn, users_query, fetch_one=False)
+                return {"users": users}
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You do not have permission to access this resource",
+                )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+            )
+    finally:
+        close_db(conn)
 
 
+# Create a new user
 @router.post("/user")
 def create_user(user_data: User, response: Response):
     query = """
@@ -80,7 +120,7 @@ RETURNING id;
                 value=token,
                 httponly=True,
                 max_age=3600 * 24 * 35,
-                samesite="lax",
+                samesite="none",
                 secure=False,  # Set to True in production with HTTPS
             )
             return {"message": "User created", "token": token}
@@ -91,22 +131,20 @@ RETURNING id;
         close_db(conn)
 
 
+# Get current user info
 @router.get("/user/me")
 def get_current_user(request: Request):
-    print("-----------------------")
     token = (
         request.headers.get("Authorization").replace("Bearer ", "")
         if request.headers.get("Authorization")
         else None
     )
-    print("Received token:", token)
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
         )
 
     decoded_payload = verify_token(token)
-    print("Verified user ID:", decoded_payload["user_id"])
     user_id = decoded_payload["user_id"]
     if not user_id:
         raise HTTPException(
@@ -117,7 +155,6 @@ def get_current_user(request: Request):
     conn = connect_db()
     try:
         result = execute_query(conn, query, {"id": user_id})
-        print("Database query result:", result)
         if result:
             return {"user": result}
         else:
@@ -128,6 +165,7 @@ def get_current_user(request: Request):
         close_db(conn)
 
 
+# Login
 @router.post("/user/login")
 def login_user(user_data: LoginData, response: Response):
     query = "SELECT id, password, email FROM users WHERE email = %(email)s;"
@@ -144,13 +182,54 @@ def login_user(user_data: LoginData, response: Response):
                 value=token,
                 httponly=True,
                 max_age=3600 * 24 * 35,
-                samesite="lax",
+                samesite="none",
                 secure=False,  # Set to True in production with HTTPS
             )
             return {"message": "Login successful", "token": token}
         else:
             response.status_code = status.HTTP_401_UNAUTHORIZED
             return {"message": "Invalid email or password"}
+    finally:
+        close_db(conn)
+
+
+# Delete user by ID (admin only)
+@router.delete("/user/{id}")
+def delete_user(id: int, request: Request):
+    token = (
+        request.headers.get("Authorization").replace("Bearer ", "")
+        if request.headers.get("Authorization")
+        else None
+    )
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
+        )
+
+    decoded_payload = verify_token(token)
+    user_id = decoded_payload["user_id"]
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    conn = connect_db()
+
+    user_role = checkRoleByUserId(conn, user_id)
+    if user_role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Access denied"
+        )
+
+    query = "DELETE FROM users WHERE id = %(id)s;"
+
+    try:
+        execute_query(conn, query, {"id": id})
+        return {"message": "User deleted successfully"}
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to delete user: {str(e)}",
+        )
     finally:
         close_db(conn)
 

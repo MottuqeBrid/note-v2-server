@@ -24,13 +24,14 @@ def close_db(conn):
         print("Database connection closed.")
 
 
-def execute_query(conn, query, params=None):
+def execute_query(conn, query, params=None, fetch_one=True):
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         cursor.execute(query, params)
         conn.commit()
-        if cursor.description:  # only if SELECT/RETURNING
-            return cursor.fetchone()
+        if cursor.description:
+            return cursor.fetchone() if fetch_one else cursor.fetchall()
+
         return None
     except (Exception, psycopg2.DatabaseError) as error:
         conn.rollback()
