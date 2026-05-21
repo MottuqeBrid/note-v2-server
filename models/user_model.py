@@ -95,3 +95,12 @@ class User(BaseModel):
         ):
             return v
         return hash_password(v)
+
+
+class LoginData(BaseModel):
+    email: EmailStr = Field(
+        title="User's email address",
+        description="The email address of the user, must be a valid email format",
+        examples=["john@example.com"],
+    )
+    password: str

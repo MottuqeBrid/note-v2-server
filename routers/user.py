@@ -1,9 +1,10 @@
 # routers/user.py
-from fastapi import APIRouter, Response, status
-from models.user_model import User
+from fastapi import APIRouter, Response, status, HTTPException, Request, Cookie, Depends
+from models.user_model import User, LoginData
 
 from config.db_postSQL import connect_db, close_db, execute_query
 from config.jwt import create_token, verify_token
+from config.password import hash_password, verify_password
 
 router = APIRouter()
 
@@ -13,7 +14,7 @@ def get_users():
     return {"message": "List of users"}
 
 
-@router.post("/users")
+@router.post("/user")
 def create_user(user_data: User, response: Response):
     query = """
 INSERT INTO users (
@@ -73,10 +74,87 @@ RETURNING id;
         )
         if result:
             response.status_code = status.HTTP_201_CREATED
-            token = create_token(result[0])  # Assuming result[0] is the user ID
+            token = create_token(result["id"])  # Assuming result["id"] is the user ID
+            response.set_cookie(
+                key="token",
+                value=token,
+                httponly=True,
+                max_age=3600 * 24 * 35,
+                samesite="lax",
+                secure=False,  # Set to True in production with HTTPS
+            )
             return {"message": "User created", "token": token}
         else:
             response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
             return {"message": "Failed to create user", "result": result}
     finally:
         close_db(conn)
+
+
+@router.get("/user/me")
+def get_current_user(request: Request):
+    print("-----------------------")
+    token = (
+        request.headers.get("Authorization").replace("Bearer ", "")
+        if request.headers.get("Authorization")
+        else None
+    )
+    print("Received token:", token)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
+        )
+
+    decoded_payload = verify_token(token)
+    print("Verified user ID:", decoded_payload["user_id"])
+    user_id = decoded_payload["user_id"]
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+
+    query = "SELECT id, username, name, email, age, phone_number, profile_picture, role, bio, images FROM users WHERE id = %(id)s;"
+    conn = connect_db()
+    try:
+        result = execute_query(conn, query, {"id": user_id})
+        print("Database query result:", result)
+        if result:
+            return {"user": result}
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+            )
+    finally:
+        close_db(conn)
+
+
+@router.post("/user/login")
+def login_user(user_data: LoginData, response: Response):
+    query = "SELECT id, password, email FROM users WHERE email = %(email)s;"
+    conn = connect_db()
+    try:
+        result = execute_query(conn, query, {"email": user_data.email})
+
+        if result and verify_password(
+            user_data.password, result["password"]
+        ):  # Assuming result["password"] is the password
+            token = create_token(result["id"])  # Assuming result["id"] is the user ID
+            response.set_cookie(
+                key="token",
+                value=token,
+                httponly=True,
+                max_age=3600 * 24 * 35,
+                samesite="lax",
+                secure=False,  # Set to True in production with HTTPS
+            )
+            return {"message": "Login successful", "token": token}
+        else:
+            response.status_code = status.HTTP_401_UNAUTHORIZED
+            return {"message": "Invalid email or password"}
+    finally:
+        close_db(conn)
+
+
+@router.get("/debug-cookie")
+def debug(request: Request):
+    return request.cookies

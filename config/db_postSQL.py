@@ -1,4 +1,5 @@
 import psycopg2
+from psycopg2.extras import RealDictCursor
 
 
 def connect_db():
@@ -25,7 +26,7 @@ def close_db(conn):
 
 def execute_query(conn, query, params=None):
     try:
-        cursor = conn.cursor()
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
         cursor.execute(query, params)
         conn.commit()
         if cursor.description:  # only if SELECT/RETURNING
