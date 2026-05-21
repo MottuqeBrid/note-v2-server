@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from routers import user
 
 app = FastAPI()
@@ -7,7 +8,8 @@ app = FastAPI()
 origins = [
     "http://localhost:3000",
     "http://localhost:5174",
-    "http://localhost:5173"
+    "http://localhost:5173",
+    "https://note-v2.vercel.app",
 ]
 app.add_middleware(
     CORSMiddleware,
@@ -22,4 +24,4 @@ app.include_router(user.router)
 
 @app.get("/")
 def read_root():
-    return {"Hello": "World"}
+    return FileResponse("file/index.html")
