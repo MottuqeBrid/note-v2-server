@@ -104,3 +104,14 @@ class LoginData(BaseModel):
         examples=["john@example.com"],
     )
     password: str
+
+
+class UserUpdate(BaseModel):
+    username: Optional[str] = None
+    name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    phone_number: Optional[str] = None
+    role: Optional[str] = None
+    bio: Optional[str] = None
+    images: Optional[List[HttpUrl]] = None
+    updated_at: Optional[str] = None

@@ -1,6 +1,8 @@
 # routers/user.py
+import datetime
+
 from fastapi import APIRouter, Response, status, HTTPException, Request, Cookie, Depends
-from models.user_model import User, LoginData
+from models.user_model import User, LoginData, UserUpdate
 
 from config.db_postSQL import connect_db, close_db, execute_query
 from config.jwt import create_token, verify_token
@@ -234,6 +236,58 @@ def delete_user(id: int, request: Request):
         close_db(conn)
 
 
-@router.get("/debug-cookie")
-def debug(request: Request):
-    return request.cookies
+@router.patch("/user/{id}")
+def update_user(id: int, user_data: UserUpdate, request: Request):
+    print("Received user data for update:", user_data)  # Debugging line
+    token = (
+        request.headers.get("Authorization").replace("Bearer ", "")
+        if request.headers.get("Authorization")
+        else None
+    )
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
+        )
+
+    decoded_payload = verify_token(token)
+    user_id = decoded_payload["user_id"]
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    conn = connect_db()
+
+    user_role = checkRoleByUserId(conn, user_id)
+    if user_role != "admin" and user_id != id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Access denied"
+        )
+
+    query = """
+        UPDATE users
+        SET username = %(username)s, name = %(name)s, email = %(email)s, phone_number = %(phone_number)s, role = %(role)s,  updated_at = %(updated_at)s
+        WHERE id = %(id)s;
+    """
+
+    try:
+        execute_query(
+            conn,
+            query,
+            {
+                "username": user_data.username,
+                "name": user_data.name,
+                "email": user_data.email,
+                "phone_number": user_data.phone_number,
+                "role": user_data.role,
+                "updated_at": datetime.datetime.now().isoformat(),
+                "id": id,
+            },
+        )
+        return {"message": "User updated successfully"}
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update user: {str(e)}",
+        )
+    finally:
+        close_db(conn)

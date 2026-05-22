@@ -1,22 +1,10 @@
 import jwt
 import datetime
+from dotenv import load_dotenv
+import os
 
-payload = {
-    "user_id": 123,
-    "exp": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1),
-}
-secret_key = "your_super_secret_key"
-
-# Encoding with HS256 algorithm
-token = jwt.encode(payload, secret_key, algorithm="HS256")
-
-try:
-    decoded_payload = jwt.decode(token, secret_key, algorithms=["HS256"])
-    print(decoded_payload)
-except jwt.ExpiredSignatureError:
-    print("Token has expired")
-except jwt.InvalidTokenError:
-    print("Invalid token")
+load_dotenv()
+secret_key = os.getenv("JWT_SECRET_KEY")
 
 
 def create_token(user_id: int) -> str:
